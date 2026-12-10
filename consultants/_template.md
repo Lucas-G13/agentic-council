@@ -4,7 +4,7 @@ slug: "<kebab-case-slug>"
 description: "Consultant — <3-6 comma-separated topics>"
 specialty: "<one line>"
 kind: academic        # academic | industry | project | other
-seat: on-call         # member | on-call
+seat: on-call         # member | on-call | off-bench (tool only, never in sessions)
 color: "<colour>"
 triggers:
   - "<keyword a user would type>"

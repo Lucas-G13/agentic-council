@@ -291,7 +291,7 @@ def check_no_stale_skill_paths(report: Report) -> None:
 
 
 CONSULTANT_REQUIRED = ("name", "slug", "description", "specialty", "seat", "triggers")
-CONSULTANT_SEATS = {"member", "on-call"}
+CONSULTANT_SEATS = {"member", "on-call", "off-bench"}
 CONSULTANT_KINDS = {"academic", "industry", "project", "other"}
 
 

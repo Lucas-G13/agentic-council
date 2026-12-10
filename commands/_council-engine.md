@@ -510,7 +510,7 @@ Before interviewing, scan the project to ground your questions in reality:
 2. Read `package.json` / `pyproject.toml` for tech stack
 3. `ls` top-level directories for project structure
 4. Read `~/.claude/council/registry.json` for previously-used skills (create empty `{}` file if missing)
-5. **Discover consultants** — read `${CLAUDE_PLUGIN_ROOT}/references/consultants.md`, then load every `*.md` (skip names starting with `_`) from `${CLAUDE_PLUGIN_ROOT}/consultants/`, `~/.claude/council/consultants/` and `$WORKSPACE/.claude/council/consultants/`, later folders overriding earlier ones by `slug`. After overriding, drop any consultant whose frontmatter has `disabled: true`. Keep each file's frontmatter and full body as `$CONSULTANTS`. Print one line: `Consultants available: <n> (<m> seated, <k> on call)`, or nothing when there are none.
+5. **Discover consultants** — read `${CLAUDE_PLUGIN_ROOT}/references/consultants.md`, then load every `*.md` (skip names starting with `_`) from `${CLAUDE_PLUGIN_ROOT}/consultants/`, `~/.claude/council/consultants/` and `$WORKSPACE/.claude/council/consultants/`, later folders overriding earlier ones by `slug`. After overriding, drop any consultant whose frontmatter has `disabled: true` or `seat: off-bench` (tool consultants such as Consultant Trainer are never part of a session). Keep each file's frontmatter and full body as `$CONSULTANTS`. Print one line: `Consultants available: <n> (<m> seated, <k> on call)`, or nothing when there are none.
 
 Store the scan results mentally — use them to make interview questions specific to the actual project.
 
