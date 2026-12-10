@@ -23,6 +23,10 @@
 //   designTemplate      reserved; "engine" = the engine's design.md section layout
 //   scribePath          optional absolute path to render-session.py; when set, agents
 //                       rerun the live session page after saving their round files
+//   consultants         on-call consultants [{ name, slug, specialty, triggers, model, persona }]
+//                       (see references/consultants.md); seated consultants live in roster[]
+//                       with agentType "general-purpose" and a `persona` field
+//   maxConsultations    max on-call consultants summoned after Round 1 (default 2)
 
 export const meta = {
   name: 'council-deliberation',
@@ -30,6 +34,7 @@ export const meta = {
   phases: [
     { title: 'Survey', detail: 'one agent maps the codebase for all members to share' },
     { title: 'Position', detail: 'all members write positions in parallel' },
+    { title: 'Consult', detail: 'on-call consultants answer domain questions raised in Round 1' },
     { title: 'Pairing', detail: 'judge selects 2-4 tension pairs from positions' },
     { title: 'Challenge', detail: 'pair members rebut each other' },
     { title: 'Converge', detail: 'all members write final positions' },
@@ -45,6 +50,7 @@ const {
   roster = [], rounds = 3, maxPairs = 4,
   challengeModel = null, guidedFeedback = null, startAtRound = 1,
   surveyModel = null, scribePath = null,
+  consultants = [], maxConsultations = 2,
 } = INPUT
 
 if (!sessionDir || !idea || !Array.isArray(roster) || roster.length === 0) {
@@ -149,10 +155,46 @@ const SYNTHESIS_SCHEMA = {
   required: ['overview', 'tensionResolutions', 'decisionLog', 'designPath'],
 }
 
+const SUMMONS_SCHEMA = {
+  type: 'object',
+  additionalProperties: false,
+  properties: {
+    summons: {
+      type: 'array',
+      items: {
+        type: 'object',
+        additionalProperties: false,
+        properties: {
+          slug: { type: 'string' },
+          questions: { type: 'array', items: { type: 'string' } },
+          why: { type: 'string' },
+        },
+        required: ['slug', 'questions', 'why'],
+      },
+    },
+  },
+  required: ['summons'],
+}
+
+const MEMO_SCHEMA = {
+  type: 'object',
+  additionalProperties: false,
+  properties: {
+    consultant: { type: 'string' },
+    summary: { type: 'string', description: 'Memo summary in 100 words or fewer' },
+    corrections: { type: 'array', items: { type: 'string' } },
+    filePath: { type: 'string' },
+  },
+  required: ['consultant', 'summary', 'filePath'],
+}
+
 const byName = {}
 for (const m of roster) byName[m.name] = m
 
-const identityBlock = (m) => `You are ${m.name}, the ${m.color} Lens.
+const identityBlock = (m) => `You are ${m.name}, the ${m.color} Lens.${m.persona ? `
+
+## Your Persona (you are a seated consultant; this replaces an agent file)
+${m.persona}` : ''}
 
 ## Project Context
 ${contextBlock}
@@ -226,6 +268,71 @@ if (rounds === 1) {
   return { positions }
 }
 
+// ---- Consult: on-call consultants answer domain questions from Round 1 ----
+const consultantBySlug = {}
+for (const c of consultants) consultantBySlug[c.slug] = c
+let memos = []
+if (consultants.length > 0) {
+  phase('Consult')
+  const digest = positions.length
+    ? JSON.stringify(positions, null, 2)
+    : `(positions not in memory — read all files under ${sessionDir}/deliberation/round1/)`
+  const decision = await agent(`You are the deliberation conductor deciding whether to call in on-call consultants.
+
+## Round 1 Position Summaries
+${digest}
+
+## Consultants On Call
+${consultants.map((c) => `- slug: ${c.slug} | ${c.name} | ${c.specialty} | triggers: ${(c.triggers || []).join(', ')}`).join('\n')}
+
+Summon a consultant ONLY if their specialty would settle a factual or domain
+question the members raised, assumed, or got wrong. For each summons give 1-3
+concrete questions. Summon at most ${maxConsultations}. Returning an empty list
+is a good outcome when nothing needs a specialist. Read the full files under
+${sessionDir}/deliberation/round1/ when a summary is insufficient.`,
+    { label: 'Summons', phase: 'Consult', schema: SUMMONS_SCHEMA })
+  const summons = (decision.summons || [])
+    .filter((s) => consultantBySlug[s.slug] && (s.questions || []).length)
+    .slice(0, maxConsultations)
+  log(`Consultants summoned: ${summons.map((s) => s.slug).join(', ') || '(none)'}`)
+  memos = (await parallel(summons.map((s) => () => {
+    const c = consultantBySlug[s.slug]
+    return agent(`You are ${c.name}, an on-call consultant to a design council. You do not
+debate or design; you answer questions in your specialty and correct domain errors.
+
+## Your Persona
+${c.persona}
+
+## Project Context
+${contextBlock}
+
+## The Idea
+${idea}
+
+## Why You Were Called
+${s.why}
+
+## Questions
+${s.questions.map((q, i) => `${i + 1}. ${q}`).join('\n')}
+
+If your persona lists \`sources\`, read them first (expand ~ to the home
+directory; skip and note any you cannot read). Then read every file under
+${sessionDir}/deliberation/round1/.
+
+Write a Consultation Memo to ${sessionDir}/deliberation/consultations/${c.slug}.md
+(create the directory if needed) with three sections:
+- Answers: one per question, each with confidence (high / medium / low) and evidence
+- Corrections: domain claims in the Round 1 positions that are wrong or oversimplified, naming the member
+- Not yet considered: what a specialist would raise that nobody did
+
+Return the structured summary.${scribeNote}`,
+      { agentType: 'general-purpose', model: c.model || undefined, label: `Consult:${c.slug}`, phase: 'Consult', schema: MEMO_SCHEMA })
+  }))).filter(Boolean)
+}
+const memoBlock = memos.length
+  ? `\n## Consultant Memos (domain experts called in after Round 1 — weigh them)\n${memos.map((m) => `- ${m.consultant}: ${m.summary} (full memo: ${m.filePath})`).join('\n')}\n`
+  : ''
+
 // ---- Pairing: judgment over R1 summaries (genuine barrier) ----
 phase('Pairing')
 const positionDigest = positions.length
@@ -238,7 +345,7 @@ ${pairingRules}
 
 ## Round 1 Position Summaries
 ${positionDigest}
-${guidedFeedback ? `\n## User Feedback To Weigh\n${guidedFeedback}\n` : ''}
+${memoBlock}${guidedFeedback ? `\n## User Feedback To Weigh\n${guidedFeedback}\n` : ''}
 Identify 2-${maxPairs} tension pairs — members whose positions directly
 contradict, compete for resources, clash on priorities, or surface a real
 trade-off that would change the design. Read the full position files under
@@ -267,7 +374,7 @@ Your own Round 1 position is at ${sessionDir}/deliberation/round1/${selfName}.md
 ${otherName}'s position is at ${sessionDir}/deliberation/round1/${otherName}.md — read it next.
 
 The tension under examination: ${tension}
-
+${memoBlock}
 Respond using your Challenge format:
 - Summarize their position
 - State: Maintain, Modify, or Defer
@@ -293,7 +400,7 @@ Your Round 1 position is at ${sessionDir}/deliberation/round1/${m.name}.md — r
 
 Here is what happened in the Challenge round:
 ${exchangeSummary}
-
+${memoBlock}
 Write your final position using your Converge format:
 - Revised recommendation
 - Concessions made and why
@@ -318,7 +425,7 @@ Write the Design Document to ${sessionDir}/design.md with exactly these sections
 ## Overview (1-2 paragraph executive summary)
 ## Architecture / ## User Experience / ## Risk Assessment / ## Quality Strategy
    (one section per participating perspective: ${roster.map((m) => m.name).join(', ')})
-## Tension Resolutions (table: Tension | Agents | Resolution | Reasoning)
+${memos.length ? `## Consultant Notes (read ${sessionDir}/deliberation/consultations/: per memo, who was asked what, and what changed in the design)\n` : ''}## Tension Resolutions (table: Tension | Agents | Resolution | Reasoning)
 ## Decision Log (table: Decision | Options Considered | Chosen | Reasoning)
 
 Return the structured payload mirroring the two tables — the conductor presents
@@ -330,6 +437,7 @@ if (budget.total) log(`Token budget: ${budget.spent()} spent of ${budget.total}`
 return {
   pairs: validPairs,
   positions: positions.map((p) => ({ agent: p.agent, summary: p.summary })),
+  consultations: memos.map((m) => ({ consultant: m.consultant, summary: m.summary, filePath: m.filePath })),
   finals: finals.map((f) => ({ agent: f.agent, summary: f.summary, nonNegotiables: f.nonNegotiables || [] })),
   ...synthesis,
 }

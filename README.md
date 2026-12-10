@@ -228,6 +228,23 @@ Run `/council --help` for the complete reference.
 **Maestro**
 - **Steward** facilitator and synthesizer (does not vote)
 
+## Consultants
+
+Add your own specialists next to the 19 built-in lenses: an academic field, an industry, or one of your projects.
+
+```
+/agentic-council:consultant add "behavioral economics"
+/agentic-council:consultant add "my app" --from ~/code/my-app
+/agentic-council:consultant list
+```
+
+Each consultant is one Markdown file with a **seat type**:
+
+- **member**: scored and seated like any council agent, counting against the 7-agent cap.
+- **on-call**: takes no seat. After Round 1 the conductor calls on-call consultants in only when a domain question needs them (at most 2 per session). Each writes a short Consultation Memo that the members read before they debate.
+
+Personal consultants live in `~/.claude/council/consultants/` and survive plugin updates. Project-only ones go in `<repo>/.claude/council/consultants/`. See [references/consultants.md](references/consultants.md) for the format and [consultants/_template.md](consultants/_template.md) to write one by hand.
+
 ## Skills bundled (60)
 
 Each council agent is paired with 2 to 4 first-class skills (e.g., `architect-schema-design`, `skeptic-threat-model`, `tuner-caching-strategy`, `guardian-compliance-review`). They load on demand during deliberation, or you can invoke them directly as `/agentic-council:<skill-name>`.

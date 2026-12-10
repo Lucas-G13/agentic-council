@@ -510,6 +510,7 @@ Before interviewing, scan the project to ground your questions in reality:
 2. Read `package.json` / `pyproject.toml` for tech stack
 3. `ls` top-level directories for project structure
 4. Read `~/.claude/council/registry.json` for previously-used skills (create empty `{}` file if missing)
+5. **Discover consultants** — read `${CLAUDE_PLUGIN_ROOT}/references/consultants.md`, then load every `*.md` (skip names starting with `_`) from `${CLAUDE_PLUGIN_ROOT}/consultants/`, `~/.claude/council/consultants/` and `$WORKSPACE/.claude/council/consultants/`, later folders overriding earlier ones by `slug`. After overriding, drop any consultant whose frontmatter has `disabled: true`. Keep each file's frontmatter and full body as `$CONSULTANTS`. Print one line: `Consultants available: <n> (<m> seated, <k> on call)`, or nothing when there are none.
 
 Store the scan results mentally — use them to make interview questions specific to the actual project.
 
@@ -519,7 +520,7 @@ Replace the fixed "cover all perspectives" approach with adaptive, context-aware
 
 **For each round:**
 
-1. **Score the perspectives** (0-5) for relevance to this idea + project context. Use the agent roster from `$ROSTER_TABLE` to enumerate perspectives.
+1. **Score the perspectives** (0-5) for relevance to this idea + project context. Use the agent roster from `$ROSTER_TABLE` to enumerate perspectives, plus every consultant in `$CONSULTANTS` (seated and on-call alike — a consultant's specialty is a good source of sharp domain questions).
 2. **Select top 3-4 perspectives** (score >= 3) for this round
 3. **Generate 1 targeted question per selected perspective** that references actual project context:
    - Good: "Your project uses Supabase — should this feature use RLS policies or server-side auth checks?"
@@ -615,12 +616,14 @@ Score each agent 0-10:
    - Do interview answers reveal needs in their area?
 3. **Modifiers:** Apply `$MODIFIER_RULES` — mandatory bonuses and anti-redundancy penalties as defined by the theme.
 
+**Consultants:** score every consultant in `$CONSULTANTS` with the same algorithm, using its `triggers` for the keyword match. No mandatory bonuses apply to consultants; anti-redundancy does (consultant vs the built-in agent it overlaps with). `seat: member` consultants enter the selection below as ordinary candidates. `seat: on-call` consultants are scored for relevance only and never take a seat unless the user promotes one. See `${CLAUDE_PLUGIN_ROOT}/references/consultants.md`.
+
 ### 2.2 Selection Rules
 
 - Score >= 7: **Auto-include**
 - Fill to minimum 3 if needed (next highest scores)
 - Add agents scoring >= 4 up to cap of 7
-- Maximum 7 agents
+- Maximum 7 agents (seated consultants count toward this cap; on-call consultants do not)
 
 **Quick / Auto mode override:** Select top **3** agents by score. No gap analysis, no user approval. Auto-approve and spawn immediately. Print (don't ask) a one-line estimate first: `Estimated: ~<range from the mode × profile table> tokens (mode: <mode>, profile: <profile>, 3 agents).`
 
@@ -633,7 +636,7 @@ Show the user the selection with scores and rationale before spawning. The table
 ```
 $ASSEMBLY_LABEL
 
-Based on the interview, here are the recommended members:
+Based on the interview, here are the recommended members (seated consultants are marked `(consultant)`):
 
 | Agent | Score | Rationale |
 |-------|-------|-----------|
@@ -642,6 +645,10 @@ Based on the interview, here are the recommended members:
 
 Not selected:
 | <agent> | <score> | <rationale> |
+| ... | ... | ... |
+
+Consultants on call (summoned after Round 1 only if a domain question needs them):
+| <consultant> | <specialty> | <relevance score> |
 | ... | ... | ... |
 
 Estimated cost — mode: <mode>, profile: <profile>, agents: <N>
@@ -656,11 +663,12 @@ Options:
 - **Approve** — Spawn selected agents
 - **Add agent** — "Which agent should be added?"
 - **Remove agent** — "Which agent should be removed?"
+- **Adjust consultants** — strike an on-call consultant, or promote one to a seat (counts against the cap)
 - **Restart interview** — Go back to Phase 1
 
 ### 2.4 Prepare Roster / Spawn Team (backend-dependent)
 
-**Workflow / inline / sequential backends:** Do **not** create a team. Record the deliberation roster for Phase 3 instead — for each selected agent: `{ name, agentType: <Subagent Type column from roster table>, model: <council-agent tier from the routing table>, color, skillContent: <inlined in Phase 2.5> }`. Update `$SESSION_DIR/session.md` phase to `deliberation`, run `$EXTRA_MECHANICS` for spawn phase, and continue to Phase 2.5.
+**Workflow / inline / sequential backends:** Do **not** create a team. Record the deliberation roster for Phase 3 instead — for each selected agent: `{ name, agentType: <Subagent Type column from roster table>, model: <council-agent tier from the routing table>, color, skillContent: <inlined in Phase 2.5> }`. For each **seated consultant**: `{ name, agentType: "general-purpose", model, color, skillContent: "", persona: <full consultant file>, consultant: true }`. Record the approved **on-call consultants** separately: `{ name, slug, specialty, triggers, model, persona: <full consultant file> }`. Update `$SESSION_DIR/session.md` phase to `deliberation`, run `$EXTRA_MECHANICS` for spawn phase, and continue to Phase 2.5.
 
 **Teams backend:** create the team and spawn selected agents:
 
@@ -670,7 +678,7 @@ TeamCreate:
   description: "$THEME_NAME session for: <idea>"
 ```
 
-For each selected agent, spawn using the Task tool with `team_name`, `name`, and the profile-routed model:
+For each selected agent, spawn using the Task tool with `team_name`, `name`, and the profile-routed model. **Seated consultants** spawn the same way with `subagent_type: "general-purpose"` and their full consultant file pasted into the prompt under `## Your Persona` (in place of "Read your agent file"). On-call consultants are not spawned here.
 
 ```
 Task:
@@ -706,6 +714,7 @@ Update `$SESSION_DIR/session.md` phase to `deliberation`.
 
 After spawning agents but before deliberation, load relevant skills for each agent:
 
+0. Consultants have no department and load no skills: their persona file is their expertise. Skip them in this step.
 1. For each selected agent, look up their department in `${CLAUDE_PLUGIN_ROOT}/references/department-index.md` to get the list of skills available (each maps to `${CLAUDE_PLUGIN_ROOT}/skills/<base-agent>-<skill>/SKILL.md`)
 2. Match skill triggers against `$IDEA` + interview transcript + interview summary
 3. Select top 1-2 skills per agent (the most relevant to this session's topic)
@@ -755,6 +764,8 @@ Run the full R1 → pairing → R2 → R3 → synthesis loop as a background Wor
      challengeModel: <Round 2 tier from the routing table, or null for balanced>,
      surveyModel: <audit tier from the routing table — the cheap shared-survey pass>,
      designTemplate: "engine",
+     consultants: [{ name, slug, specialty, triggers, model, persona }],   // approved on-call consultants, [] if none
+     maxConsultations: 2,   // 3 in deep mode
      scribePath: "<absolute $SESSION_DIR>/render-session.py",   // agents rerun the live page after each save
    }
    ```
@@ -772,6 +783,8 @@ Run the full R1 → pairing → R2 → R3 → synthesis loop as a background Wor
 **Quick mode (inline backend):** no workflow, no team. Run Round 1 as one parallel batch of one-shot Task calls — for each of the 3 selected agents: `subagent_type` from the roster, `model:` from the routing table, prompt = the Round 1 prompt below plus the instruction to read their persona file for formats. Then produce the design sketch as described under Quick mode below.
 
 **Sequential fallback (neither workflows nor teams):** the conductor drives the same three rounds with plain Task calls — R1 as one parallel batch of one-shots (Round 1 prompt below), pairing by conductor judgment as in Round 2 below, R2/R3 as fresh one-shots whose prompts instruct them to read their own prior round file(s) from `$SESSION_DIR/deliberation/` first. Slower, but identical artifacts.
+
+**Consultations on teams/sequential backends:** after Round 1 and before Round 2 pairing, run the [Consultation step](#consultation-step-on-call-consultants).
 
 **Live page on teams/sequential backends:** the conductor reruns the scribe after each round completes (and updates `tensionPairs` in `session-state.json` after pairing). On the workflow backend the agents themselves handle this via `scribePath`.
 
@@ -820,6 +833,14 @@ Here are the initial positions. Any feedback before they debate?
 Options:
 - **Continue** — Proceed to Round 2
 - **Provide feedback** — Inject feedback into Round 2 context
+
+### Consultation step (on-call consultants)
+
+Skip when there are no approved on-call consultants, and in quick mode. The workflow backend runs this inside the script; teams/sequential run it here.
+
+1. Read the Round 1 position summaries. For each on-call consultant, decide whether their specialty would settle a factual or domain question the members raised, assumed, or got wrong. Summon at most `maxConsultations` (2; 3 in deep mode), and only with 1-3 concrete questions each. Summoning nobody is a valid outcome.
+2. For each summons, spawn a one-shot Task — `subagent_type: "general-purpose"`, the consultant's `model` — whose prompt contains the full consultant file under `## Your Persona`, the PROJECT_CONTEXT block, the idea, the questions, and the instruction to read its `sources` (if any) and every file under `$SESSION_DIR/deliberation/round1/`. It writes a Consultation Memo (answers with confidence + evidence, corrections to Round 1 claims, unraised considerations) to `$SESSION_DIR/deliberation/consultations/<slug>.md` and returns a summary of 100 words or fewer.
+3. Print `Consulted: <name> — <one-line summary>` per memo. Paste the memo summaries (and the file paths) into every Round 2 and Round 3 message so members can act on them.
 
 ### Round 2: Challenge (Targeted Pairs)
 
@@ -893,6 +914,9 @@ Wait for all agents to respond.
 <From the quality/testing perspective>
 
 ## [Other sections based on selected agents]
+
+## Consultant Notes
+<only if consultations happened: per memo, the consultant, what they were asked, and what changed in the design because of it>
 
 ## Tension Resolutions
 | Tension | Agents | Resolution | Reasoning |
@@ -981,6 +1005,8 @@ Share your opening perspective on this topic in 3-5 sentences.
 ```
 
 Collect all opening perspectives.
+
+**On-call consultants (meeting mode):** if any are approved, run the [Consultation step](#consultation-step-on-call-consultants) once here with a maximum of 1 summons, reading the opening perspectives instead of Round 1 files. Share the memo with everyone before sub-round 2a.
 
 ### Round 2: Cross-Examination (2-3 sub-rounds)
 
@@ -1263,7 +1289,7 @@ The path catalog below is the engineering theme's default. Themed variants may d
 
 **Backend: teams-preferred.** The shared task list, dependency unblocking, file locking, and per-task plan approval are team features. Without the teams flag, the conductor executes the same `TaskCreate` dependency list sequentially: for each unblocked task, spawn a one-shot Task (`subagent_type` from the roster, `model:` council-agent tier from the routing table) with the task description + inline skill, mark it complete, and continue until the list is done. The verification sweep below is unchanged.
 
-Assign tasks to agents based on their strengths. Each theme defines its own agent-to-task mapping in its roster. **Skill injection for task assignments:** When assigning a task, include the relevant skill inline:
+Assign tasks to agents based on their strengths. Each theme defines its own agent-to-task mapping in its roster. **Seated consultants** take review tasks in their specialty (domain correctness, terminology, claims) and, for `kind: project` consultants, integration tasks touching their project. On-call consultants are not assigned tasks. **Skill injection for task assignments:** When assigning a task, include the relevant skill inline:
 
 ```
 Task: <task description>

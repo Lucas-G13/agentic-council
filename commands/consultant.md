@@ -1,0 +1,115 @@
+---
+description: "Create and manage council consultants — specialists in an academic field, an industry, or one of your projects"
+argument-hint: "add \"<specialty>\" [--project] [--seat member|on-call] [--from <path|url>] | list | show <slug> | edit <slug> | seat <slug> member|on-call | remove <slug>"
+---
+
+# /consultant — Build and manage council consultants
+
+Consultants are specialists the council can seat or call in. The full spec — file format, seat types, how the engine uses them — is in `${CLAUDE_PLUGIN_ROOT}/references/consultants.md`. **Read it before doing anything else.**
+
+## Usage
+
+```
+/consultant add "sleep science"                    # research the field, draft, confirm, save
+/consultant add "Vitals app" --from ~/Developer/Vitals   # project consultant from a repo
+/consultant add "sports betting markets" --seat member   # force a seat type
+/consultant add "HIPAA" --project                  # save to this workspace only
+/consultant list                                   # all consultants, scope, seat, usage
+/consultant show <slug>                            # print one consultant
+/consultant edit <slug>                            # revise persona/triggers/seat with the user
+/consultant seat <slug> member|on-call             # switch seat type
+/consultant remove <slug>                          # delete (asks first)
+```
+
+Folders (see the spec): bundled `${CLAUDE_PLUGIN_ROOT}/consultants/`, personal `~/.claude/council/consultants/` (**default for new consultants**), project `$WORKSPACE/.claude/council/consultants/` (`--project`). Never write into `${CLAUDE_PLUGIN_ROOT}` — a plugin update would erase it — unless the user explicitly asks for a bundled consultant while working inside the plugin's own repo.
+
+---
+
+## `add "<specialty>"`
+
+The goal is a consultant that **knows things the 19 built-in agents don't** and is **called at the right moments**. A vague persona ("an expert in psychology") is worse than none: it costs tokens and adds nothing. Work through these steps.
+
+### 1. Classify
+
+Decide `kind`:
+- **academic** — a field of study (behavioral economics, epidemiology, exercise physiology, linguistics)
+- **industry** — a market or regulated domain (digital health, fantasy sports, payments, legal tech)
+- **project** — one of the user's own codebases or products (`--from` given, or the specialty names a repo)
+- **other** — anything else (a methodology, a role like "customer of type X")
+
+### 2. Check overlap
+
+Compare the specialty with the built-in roster in `${CLAUDE_PLUGIN_ROOT}/commands/council.md` and with existing consultants in all three folders.
+- Same slug or near-identical specialty already exists → tell the user and offer `edit` instead.
+- Overlaps a built-in agent (e.g. "security expert" vs Skeptic/Cipher, "UX researcher" vs Advocate) → say which, and narrow the specialty to what that agent lacks (e.g. "clinical-trial statistics", not "data science"). Note the overlap; it becomes the anti-redundancy hint in the persona.
+
+### 3. Research — ground the persona in real knowledge
+
+**academic / industry / other:** use WebSearch (and WebFetch if needed) to collect, briefly:
+- The field's core models and frameworks — what an expert reasons with
+- Settled findings vs contested ones (and findings that failed to replicate, for academic fields)
+- Standards, regulations, or bodies that constrain products in this domain
+- The 3-5 mistakes non-experts most often make when building products here
+- 3-6 canonical sources (books, review papers, standards, official guidance) — titles and URLs
+
+**project:** read the project instead of the web, from the `--from` path (or ask for it):
+- `CLAUDE.md`, `README*`, docs folders, architecture/decision notes
+- The stack (`package.json`, `Package.swift`, `pyproject.toml`, …) and top-level layout
+- Recent direction: `git log --oneline -30`
+- Record the files worth re-reading as `sources` (use `~`-relative paths so the file is portable)
+
+Keep research proportionate: a few minutes, enough to write concrete heuristics. Do not paste research dumps into the persona.
+
+### 4. Pick the seat
+
+Recommend, then let the user decide in step 6:
+- **project** → `member`: it should shape the design from Round 1 whenever its repo is involved
+- **academic** → `on-call`: corrects and informs; the members own the design
+- **industry** → `on-call` by default; `member` if the user builds in that industry regularly and wants its view in every relevant session
+- `--seat` given → use it
+
+### 5. Draft
+
+Start from `${CLAUDE_PLUGIN_ROOT}/consultants/_template.md`. Fill in:
+- **Frontmatter**: `name` (2-3 words, title case), `slug` (kebab-case, also the file name), `description` ("Consultant — <3-6 comma-separated topics>"), `specialty`, `kind`, `seat`, `color` (pick one not used by another consultant or the built-in roster), `triggers` (8-15 lowercase keywords and short phrases a user would actually type when this specialty matters — include jargon and plain-language forms), `sources` (if any), `model: inherit`.
+- **Body**: every section of the template, written from the research. Heuristics must be specific and actionable ("Variable rewards increase engagement but erode trust in health apps — prefer predictable feedback for medical metrics"), not generic ("Consider user psychology"). Include the overlap note from step 2 under Known Blind Spots or Boundaries.
+
+### 6. Confirm
+
+Show the user, via `AskUserQuestion`, a compact preview in the question text — name, kind, seat (with one line on what that means), specialty, triggers, sources, and the 3 strongest heuristics — with options:
+- **Save** — write it
+- **Switch seat** — flip member/on-call, then save
+- **Revise** — ask what to change, redraft, confirm again
+- **Cancel**
+
+### 7. Save and check
+
+- Write to the chosen folder (`mkdir -p` first). File name = `<slug>.md`.
+- Parse the frontmatter back (e.g. `python3 -c` with `yaml.safe_load`, or by reading it) and confirm the required fields from the spec are present and `seat` is `member` or `on-call`.
+- Tell the user, in two or three lines: where it was saved, and when it will show up ("seated candidate whenever an idea mentions <top triggers>" or "on call; summoned after Round 1 when a <specialty> question comes up"). Suggest a one-line `/agentic-council:council --quick "<idea>"` that would exercise it.
+
+---
+
+## `list`
+
+Glob all three folders (skip `_*.md`), apply the slug override order, and print one table:
+
+| Consultant | Slug | Kind | Seat | Scope | Seated | Summoned | Last used |
+
+Usage counts come from the `consultants` key of `~/.claude/council/registry.json` (blank when absent). Mark overridden files as `(overridden by <scope>)`. If there are none, say so and suggest `/consultant add "<specialty>"`.
+
+## `show <slug>`
+
+Print the resolved file (the highest-priority scope) and its path.
+
+## `edit <slug>`
+
+Read the file, ask the user what to change (or take it from the arguments), apply the change, rerun the overlap check if the specialty changed, confirm with a preview as in `add` step 6, and save in place. Editing a **bundled** consultant: copy it to the personal folder first and edit the copy, so the change survives plugin updates.
+
+## `seat <slug> member|on-call`
+
+Change the `seat` field only (copy bundled files to personal first, as above). Print what the new seat means in one line.
+
+## `remove <slug>`
+
+Show the path and ask for confirmation, then delete. Bundled consultants cannot be removed: offer to override them with a personal copy set to `seat: on-call`, or add `disabled: true` to a personal copy — the engine skips files with `disabled: true`.
