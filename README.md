@@ -237,6 +237,7 @@ Add your own specialists next to the 19 built-in lenses: an academic field, an i
 /agentic-council:consultant add "my app" --from ~/code/my-app
 /agentic-council:consultant list
 /agentic-council:consultant train behavioral-scientist   # exam-test and improve one
+/agentic-council:consultant audit                        # audit the whole council and propose changes
 ```
 
 Each consultant is one Markdown file with a **seat type**:

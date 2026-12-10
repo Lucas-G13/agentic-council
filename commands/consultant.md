@@ -1,6 +1,6 @@
 ---
 description: "Create and manage council consultants — specialists in an academic field, an industry, or one of your projects"
-argument-hint: "add \"<specialty>\" [--project] [--seat member|on-call] [--from <path|url>] | list | show <slug> | edit <slug> | train <slug> [focus] | seat <slug> member|on-call | remove <slug>"
+argument-hint: "add \"<specialty>\" [--project] [--seat member|on-call] [--from <path|url>] | list | show <slug> | edit <slug> | train <slug> [focus] | audit [all|members|consultants|engine|sessions|<slug>] | seat <slug> member|on-call | remove <slug>"
 ---
 
 # /consultant — Build and manage council consultants
@@ -18,6 +18,7 @@ Consultants are specialists the council can seat or call in. The full spec — f
 /consultant show <slug>                            # print one consultant
 /consultant edit <slug>                            # revise persona/triggers/seat with the user
 /consultant train <slug> ["focus"]                 # exam-test and improve a consultant (Consultant Trainer)
+/consultant audit [scope]                          # audit the whole council system and propose changes (Council Auditor)
 /consultant seat <slug> member|on-call             # switch seat type
 /consultant remove <slug>                          # delete (asks first)
 ```
@@ -129,6 +130,32 @@ Approval: show the Training Report (compact) and the diff, then ask via `AskUser
 When the re-test shows no improvement, say so plainly and recommend **Keep exam only**.
 
 Record the run in `~/.claude/council/registry.json` under `consultants.<slug>.training`: `[{ "date", "baseline", "revised", "applied": true|false }]`.
+
+## `audit [scope]`
+
+Runs **Council Auditor** (slug `council-auditor`; personal and project copies override the bundled one). **Adopt its persona yourself** and follow its Metrics, Verdicts and Output sections. Scope: `all` (default), `members`, `consultants`, `engine`, `sessions`, or one member or consultant slug.
+
+### 1. Gather evidence (cheaply)
+
+- Sessions: every workspace in `~/.claude/council/global-registry.json`, every dir under `<workspace>/.claude/council/sessions/`. A missing workspace or session dir is recorded as such and skipped.
+- For more than 3 sessions, fan out one `general-purpose` subagent per session on `model: sonnet`. Each reads that session's `session.md`, `interview-summary.md`, `design.md` (or `design-sketch.md` / meeting notes), the round file names and the round 2 stances, `consultations/`, and `plan.md` / verification state. It returns a **capped JSON digest**: roster, loaded skills, tension pairs with final stances, each Decision Log and Tension Resolution row traced to its originating members, memos and whether they were cited, interview answers cited in the design, mode, profile, and plan follow-through. Keep raw round texts out of the conductor's context. For 3 or fewer sessions, read them directly.
+- System: in the user's fork `~/Developer/agentic-council` (fall back to `${CLAUDE_PLUGIN_ROOT}` read-only), read `commands/council.md` (roster, modifiers, challenge rules), the engine's section headings plus the sections the scope needs, persona file sizes (`wc -l agents/council-*.md consultants/*.md`), and all consultant folders.
+- Usage: `~/.claude/council/registry.json`.
+- Earlier audits: `~/.claude/council/audits/*.md`. Check each past proposal marked applied against its stated measure.
+
+### 2. Analyse and report
+
+Compute the metrics, assign verdicts (respecting the 3-session minimum), write process findings and ranked proposals. Save the full report to `~/.claude/council/audits/<YYYY-MM-DD>.md`, with a section at the end listing each proposal's id, size, status (`proposed`) and measure. In chat, show only: evidence base, the scorecard rows whose verdict is not `keep` or `insufficient data`, the top process findings, and the proposal list (id, size, one line each).
+
+### 3. Act, with the user choosing
+
+Ask via `AskUserQuestion` (multi-select, proposals listed by id, size and one line in the question text):
+- **S / M proposals selected** → make the change in `~/Developer/agentic-council` on branch `audit/<YYYY-MM-DD>`, run `scripts/validate.py` and `claude plugin validate .`, open a PR on the fork, and summarise the diff. Merging and updating the plugin happen only after the user says so. Changes to personal or project consultants are made in place, with a backup to `.history/`.
+- **L proposals selected** → do not patch. Write a brief to `~/.claude/council/audits/<YYYY-MM-DD>-<id>-brief.md` (problem, evidence, proposal, constraints, measure) and offer to start `/agentic-council:council "<proposal>"` with `~/Developer/agentic-council` as the workspace and the brief as context.
+- **retrain verdicts** → offer `/agentic-council:consultant train <slug>`.
+- Mark every proposal in the saved report as `applied`, `pr-open`, `council`, `deferred` or `rejected`.
+
+The auditor never edits engine, member or skill files without this approval step, and never edits the synced plugin copy or `${CLAUDE_PLUGIN_ROOT}`.
 
 ## `seat <slug> member|on-call`
 

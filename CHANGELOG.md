@@ -4,6 +4,11 @@ All notable changes to agentic-council are documented here. Format follows [Keep
 
 ## [Unreleased]
 
+## [1.7.0] - 2026-12-09
+
+### Added
+- **Council Auditor and `/consultant audit [scope]`.** Audits the council system from evidence: past sessions in every workspace (traced to Decision Log and Tension Resolution rows, Round 2 stance changes, memo citations, plan follow-through), usage telemetry, and the plugin source. Scores each member and consultant on selection rate, influence, unique contribution and token weight, with a verdict (keep / sharpen / retrain / merge / bench / cut / insufficient data). Proposes changes ranked by impact and effort. S/M proposals become a PR on the fork after approval; L proposals become a brief and a council session on the plugin itself. Reports persist in `~/.claude/council/audits/` so later audits can check whether past changes worked.
+
 ## [1.6.0] - 2026-12-09
 
 ### Added
