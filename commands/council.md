@@ -190,6 +190,7 @@ Per-user skill-usage telemetry (recreated on first run): `~/.claude/council/regi
 ### Mandatory Bonuses (+2)
 
 - **Architect** gets +2 for any new functionality
+- **Architect floor:** if the plan will create or change stored data (schemas, saved files, migrations) or restructure code (new modules, a new write path), Architect is **always seated**, whatever its score; drop the lowest-scoring member if the cap is reached. (Audit 2026-12-09: Architect was absent from 2 build-heavy sessions.)
 - **Advocate** gets +2 for any user-facing feature
 - **Skeptic** gets +2 for any auth/security-related work
 - **Guardian** gets +2 for any feature handling user data or PII
@@ -200,12 +201,9 @@ Per-user skill-usage telemetry (recreated on first run): `~/.claude/council/regi
 - **Herald** gets +2 for any user-facing feature with growth or monetization implications
 - **Sentinel** gets +2 for any IoT, embedded, or hardware feature
 - **Oracle** gets +2 for any AI/LLM integration feature
-- **Forge** gets +2 for any RTL design, hardware verification, or silicon implementation; +2 for any microarchitectural security analysis
 - **Cipher** gets +2 for any feature involving cryptographic operations, protocol security, or key management
 - **Warden** gets +2 for any feature involving kernel security, process isolation, or privilege boundaries
 - **Prover** gets +2 for any feature requiring formal verification, security invariants, or protocol correctness proofs
-- **Foundry** gets +2 for any chip design, verification methodology, or EDA flow work
-- **Accountant** gets +2 for any feature involving financial calculations, accounting standards, tax compliance, audit procedures, or financial reporting
 
 ### Anti-Redundancy Penalties (-2)
 
@@ -217,15 +215,9 @@ If two agents overlap heavily for this idea, penalize the less relevant one by -
 - **Herald vs Strategist** (business overlap): MVP scoping question → penalize Herald -2. Growth/monetization question → penalize Strategist -2.
 - **Oracle vs Alchemist** (AI/ML overlap): Training custom models → penalize Oracle -2. Integrating pre-trained LLMs → penalize Alchemist -2.
 - **Sentinel vs Operator** (infrastructure overlap): Cloud-only feature → penalize Sentinel -2. Physical device component → both valid.
-- **Forge vs Sentinel** (hardware overlap): Pure firmware/IoT → penalize Forge -2. Silicon/RTL design → penalize Sentinel -2. Both valid for hardware security.
 - **Cipher vs Skeptic** (security overlap): General security review → penalize Cipher -2. Cryptographic protocol or key management → penalize Skeptic -2.
 - **Warden vs Skeptic** (security overlap): Application-level security → penalize Warden -2. Kernel/isolation/privilege boundary → penalize Skeptic -2.
 - **Prover vs Craftsman** (quality overlap): Unit/integration testing → penalize Prover -2. Formal verification or protocol correctness → penalize Craftsman -2.
-- **Forge vs Warden** (HW/SW overlap): Pure software isolation → penalize Forge -2. Pure silicon design → penalize Warden -2. HW/SW boundary → both valid.
-- **Cipher vs Forge** (side-channel overlap): Software crypto implementation → penalize Forge -2. Hardware crypto / physical side-channel → penalize Cipher -2.
-- **Forge vs Foundry** (hardware overlap): Constructive RTL design, verification, or EDA flow → penalize Forge -2. Security audit of hardware design → penalize Foundry -2. Builder-to-auditor handoff → both valid.
-- **Accountant vs Guardian** (compliance overlap): General privacy/governance → penalize Accountant -2. Accounting-specific professional standards (AICPA, Circular 230) → penalize Guardian -2.
-- **Accountant vs Alchemist** (data overlap): General data pipelines → penalize Accountant -2. Financial data modeling with accounting semantics → penalize Alchemist -2.
 
 ---
 
@@ -249,14 +241,10 @@ Examples of common tension pairs:
 - Herald wants monetization hooks, Advocate wants frictionless free experience
 - Sentinel wants custom protocol, Operator prefers standard cloud infrastructure
 - Oracle wants frontier model, Tuner flags latency and cost concerns
-- Forge wants hardware-enforced isolation, Warden says kernel enforcement is sufficient
 - Cipher wants post-quantum migration now, Strategist says defer until compliance requires it
 - Prover wants formal specification before implementation, Craftsman says tests are sufficient
-- Forge flags speculative execution risk, Architect says software mitigation is acceptable
 - Cipher wants separate HSM for key management, Operator flags infrastructure complexity
 - Warden wants minimal kernel surface, Sentinel needs kernel modules for device drivers
-- Foundry wants aggressive timing closure, Forge flags security implications of clock optimization
-- Foundry wants full-scan DFT, Forge flags scan chain access to security-critical state
 
 Select 2-4 tension pairs. Not every disagreement is worth a full challenge round — focus on tensions where the resolution would meaningfully change the design.
 
@@ -282,12 +270,9 @@ When executing via team (Path A), assign tasks based on agent strengths:
 - **Herald** — Onboarding optimization, monetization architecture, product messaging tasks
 - **Sentinel** — Firmware design, protocol selection, fleet management, OTA update tasks
 - **Oracle** — Prompt engineering, RAG pipeline, AI evaluation, LLM integration tasks
-- **Forge** — RTL security review, microarchitectural analysis, physical design security, timing analysis tasks
 - **Cipher** — Cryptographic implementation review, protocol analysis, key management design, PQC migration tasks
 - **Warden** — Kernel hardening, isolation boundary review, HW/SW interface security, privilege boundary tasks
 - **Prover** — Formal specification writing, invariant analysis, model checking configuration, verification tasks
-- **Foundry** — RTL authoring, synthesis constraint definition, verification environment setup, SoC integration, DFT planning tasks
-- **Accountant** — Financial data modeling, GAAP/IFRS compliance review, tax calculation validation, audit trail design, accounting workflow tasks
 
 ---
 
