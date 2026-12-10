@@ -74,7 +74,7 @@ Use this for academic and industry experts: they correct and inform, and the mem
 
 ### `seat: off-bench` — tool consultant
 
-Never scored, seated or summoned. The engine drops these during discovery, the same way it drops `disabled: true` files. They exist to be run by `/consultant` subcommands. The first one is **Consultant Trainer** (`consultant-trainer`), used by `/consultant train <slug>` to exam-test and improve another consultant.
+Never scored, seated or summoned. The engine drops these during discovery, the same way it drops `disabled: true` files. They exist to be run by `/consultant` subcommands. Two ship with the plugin: **Consultant Trainer** (`consultant-trainer`), used by `/consultant train <slug>` to exam-test and improve another consultant, and **Council Auditor** (`council-auditor`), used by `/consultant audit` to judge whether members, consultants and process steps earn their cost, and to propose changes to the system.
 
 ## How the engine spawns a consultant
 
