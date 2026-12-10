@@ -1,6 +1,6 @@
 ---
 description: "Create and manage council consultants — specialists in an academic field, an industry, or one of your projects"
-argument-hint: "add \"<specialty>\" [--project] [--seat member|on-call] [--from <path|url>] | list | show <slug> | edit <slug> | seat <slug> member|on-call | remove <slug>"
+argument-hint: "add \"<specialty>\" [--project] [--seat member|on-call] [--from <path|url>] | list | show <slug> | edit <slug> | train <slug> [focus] | seat <slug> member|on-call | remove <slug>"
 ---
 
 # /consultant — Build and manage council consultants
@@ -17,6 +17,7 @@ Consultants are specialists the council can seat or call in. The full spec — f
 /consultant list                                   # all consultants, scope, seat, usage
 /consultant show <slug>                            # print one consultant
 /consultant edit <slug>                            # revise persona/triggers/seat with the user
+/consultant train <slug> ["focus"]                 # exam-test and improve a consultant (Consultant Trainer)
 /consultant seat <slug> member|on-call             # switch seat type
 /consultant remove <slug>                          # delete (asks first)
 ```
@@ -94,7 +95,7 @@ Show the user, via `AskUserQuestion`, a compact preview in the question text —
 
 Glob all three folders (skip `_*.md`), apply the slug override order, and print one table:
 
-| Consultant | Slug | Kind | Seat | Scope | Seated | Summoned | Last used |
+| Consultant | Slug | Kind | Seat | Scope | Seated | Summoned | Last used | Last trained (score) |
 
 Usage counts come from the `consultants` key of `~/.claude/council/registry.json` (blank when absent). Mark overridden files as `(overridden by <scope>)`. If there are none, say so and suggest `/consultant add "<specialty>"`.
 
@@ -105,6 +106,29 @@ Print the resolved file (the highest-priority scope) and its path.
 ## `edit <slug>`
 
 Read the file, ask the user what to change (or take it from the arguments), apply the change, rerun the overlap check if the specialty changed, confirm with a preview as in `add` step 6, and save in place. Editing a **bundled** consultant: copy it to the personal folder first and edit the copy, so the change survives plugin updates.
+
+## `train <slug> ["focus"]`
+
+Runs **Consultant Trainer** on another consultant. Resolve the trainer by slug `consultant-trainer` (personal and project copies override the bundled one) and **adopt its persona yourself** for the whole run: the conductor is the trainer, so the training logic stays out of extra subagent contexts. Follow its Training Loop exactly. An optional focus ("pricing facts", "triggers") narrows the exam to that area while still including 2 regression questions.
+
+Files (create with `mkdir -p`):
+- Exam: `~/.claude/council/training/<slug>/exam.md`, with questions, question types, reference answers, sources and rubrics. If an exam already exists, run it first **unchanged** as a regression check, then add or replace questions (keeping at least half of the old ones).
+- Answers and grades per run: `~/.claude/council/training/<slug>/<YYYY-MM-DD>-baseline.md` and `-revised.md`.
+
+Rules:
+- Exam takers are blind `general-purpose` subagents on `model: sonnet`: one spawn for the baseline and one for the re-test, each answering every question in a single reply. Never show them the reference answers.
+- `train consultant-trainer` and training an `off-bench` consultant are refused: off-bench tools have no exam domain.
+- The target is a **bundled** consultant: write the revised version as a personal copy (`~/.claude/council/consultants/<slug>.md`). The bundled file is never edited.
+
+Approval: show the Training Report (compact) and the diff, then ask via `AskUserQuestion` with the before/after score in the question text:
+- **Apply**: back up the current file to `~/.claude/council/consultants/.history/<slug>-<YYYY-MM-DD-HHMM>.md`, write the revised persona, and validate the frontmatter as in `add` step 7
+- **Apply some**: ask which changes to keep, apply those, re-test once more if any change touches facts
+- **Keep exam only**: change nothing; keep the exam for next time
+- **Discard**
+
+When the re-test shows no improvement, say so plainly and recommend **Keep exam only**.
+
+Record the run in `~/.claude/council/registry.json` under `consultants.<slug>.training`: `[{ "date", "baseline", "revised", "applied": true|false }]`.
 
 ## `seat <slug> member|on-call`
 

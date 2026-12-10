@@ -25,7 +25,7 @@ slug: "behavioral-scientist"          # unique id; file name should match
 description: "Consultant — habit formation, motivation, choice architecture"
 specialty: "Behavioral science"       # one line, shown in the assembly table
 kind: academic                        # academic | industry | project | other
-seat: on-call                         # member | on-call  (see below)
+seat: on-call                         # member | on-call | off-bench  (see below)
 color: "Teal"                         # lens colour, free text
 triggers:                             # keywords that make this consultant relevant
   - habit
@@ -71,6 +71,10 @@ Does not take a seat and does not count against the cap. Instead:
 - Synthesis adds a `## Consultant Notes` section to `design.md` listing what each memo changed.
 
 Use this for academic and industry experts: they correct and inform, and the members keep ownership of the design.
+
+### `seat: off-bench` — tool consultant
+
+Never scored, seated or summoned. The engine drops these during discovery, the same way it drops `disabled: true` files. They exist to be run by `/consultant` subcommands. The first one is **Consultant Trainer** (`consultant-trainer`), used by `/consultant train <slug>` to exam-test and improve another consultant.
 
 ## How the engine spawns a consultant
 

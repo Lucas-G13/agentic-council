@@ -4,6 +4,12 @@ All notable changes to agentic-council are documented here. Format follows [Keep
 
 ## [Unreleased]
 
+## [1.6.0] - 2026-12-09
+
+### Added
+- **Consultant Trainer and `/consultant train <slug>`.** Exam-based improvement of a consultant: the trainer writes 8-12 questions (realistic council questions, misconception traps, boundary checks) with researched reference answers and 1-5 rubrics. A blind Sonnet subagent takes the exam with the current persona as a baseline, the trainer diagnoses the failures and drafts a minimal revision, and the same exam is re-run. The revision is applied only after you approve it, with the old version backed up to `.history/`. Exams persist in `~/.claude/council/training/<slug>/` as regression tests.
+- **`seat: off-bench`** for tool consultants that the engine never scores, seats or summons.
+
 ## [1.5.0] - 2026-12-09
 
 ### Added
