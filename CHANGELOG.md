@@ -4,6 +4,15 @@ All notable changes to agentic-council are documented here. Format follows [Keep
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-12-09
+
+### Added
+- **Consultants.** User-defined specialists (academic fields, industries, your own projects), one Markdown file each, loaded from the plugin's `consultants/`, `~/.claude/council/consultants/` (personal, survives updates) and `<workspace>/.claude/council/consultants/`. Each has a seat type: `member` consultants are scored and seated like built-in agents (counting against the 7 cap); `on-call` consultants take no seat and are summoned after Round 1, at most 2 per session (3 in deep mode), to write a Consultation Memo that every member sees in Rounds 2-3 and that synthesis records under `## Consultant Notes`. Spec: `references/consultants.md`.
+- **`/consultant` command.** `add "<specialty>"` classifies the specialty, checks overlap with the roster, researches the field (or reads the repo, for project consultants), drafts a persona from `consultants/_template.md`, confirms with the user and saves it. Also `list`, `show`, `edit`, `seat`, `remove`.
+- Bundled example consultants: `behavioral-scientist` (academic, on call) and `digital-health` (industry, member).
+- `council-deliberation.template.js` gains a `Consult` phase and the `consultants` / `maxConsultations` inputs; roster entries accept a `persona` field so consultants spawn as `general-purpose` without being registered subagent types.
+- `scripts/validate.py` checks bundled consultant frontmatter.
+
 ## [1.4.0] - 2026-07-14
 
 ### Added

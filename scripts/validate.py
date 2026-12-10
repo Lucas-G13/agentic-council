@@ -290,6 +290,48 @@ def check_no_stale_skill_paths(report: Report) -> None:
                 report.err(f"{rel}: stale path reference {m.group(0)!r} (use ${{CLAUDE_PLUGIN_ROOT}} or department-index.md)")
 
 
+CONSULTANT_REQUIRED = ("name", "slug", "description", "specialty", "seat", "triggers")
+CONSULTANT_SEATS = {"member", "on-call"}
+CONSULTANT_KINDS = {"academic", "industry", "project", "other"}
+
+
+def check_consultants(report: Report) -> None:
+    """Bundled consultants (consultants/*.md) — see references/consultants.md."""
+    cdir = ROOT / "consultants"
+    if not cdir.is_dir():
+        return
+    if not (ROOT / "references" / "consultants.md").exists():
+        report.err("consultants/ exists but references/consultants.md (the spec) is missing")
+    if not (cdir / "_template.md").exists():
+        report.err("consultants/_template.md missing (used by /consultant add)")
+    slugs: set[str] = set()
+    for f in sorted(cdir.glob("*.md")):
+        if f.name.startswith("_"):
+            continue
+        fm = parse_frontmatter(f)
+        if fm is None:
+            report.err(f"consultants/{f.name} missing YAML frontmatter")
+            continue
+        for required in CONSULTANT_REQUIRED:
+            if not fm.get(required):
+                report.err(f"consultants/{f.name} missing frontmatter field: {required}")
+        slug = fm.get("slug")
+        if slug and slug != f.stem:
+            report.err(f"consultants/{f.name}: slug {slug!r} must match file name {f.stem!r}")
+        if slug in slugs:
+            report.err(f"consultants/{f.name}: duplicate slug {slug!r}")
+        slugs.add(slug)
+        if fm.get("seat") and fm["seat"] not in CONSULTANT_SEATS:
+            report.err(f"consultants/{f.name}: seat must be one of {sorted(CONSULTANT_SEATS)}")
+        if fm.get("kind") and fm["kind"] not in CONSULTANT_KINDS:
+            report.err(f"consultants/{f.name}: kind must be one of {sorted(CONSULTANT_KINDS)}")
+        if fm.get("triggers") is not None and not isinstance(fm["triggers"], list):
+            report.err(f"consultants/{f.name}: triggers must be a list")
+        model = fm.get("model")
+        if model is not None and model not in VALID_AGENT_MODELS:
+            report.err(f"consultants/{f.name}: invalid model {model!r}")
+
+
 def check_workflow_templates(report: Report) -> None:
     engine = ROOT / "commands" / "_council-engine.md"
     engine_text = engine.read_text(encoding="utf-8") if engine.exists() else ""
@@ -314,6 +356,7 @@ def main() -> int:
     check_department_index(report, skills)
     check_council_roster(report, agents)
     check_workflow_templates(report)
+    check_consultants(report)
     check_no_user_paths(report)
     check_no_stale_skill_paths(report)
 

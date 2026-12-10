@@ -28,6 +28,8 @@ An interview-first, dynamically-assembled council of perspective agents that col
 /council --cleanup                    # Review and clean stale sessions
 /council --status                     # Quick workspace session summary
 /council --help                       # Show help with all modes
+/consultant add "sleep science"       # Add a consultant (see Consultants below)
+/consultant list                      # Show your consultants
 ```
 
 > **Tip:** `/brainstorm "idea"` is a shortcut for `/council --brainstorm "idea"`.
@@ -99,6 +101,10 @@ ASSEMBLY_LABEL: "Council Assembly — Agent Selection"
 | — | **Steward** | Platinum | Orchestration, synthesis, facilitation (Maestro) | `council-steward` | *(not spawned)* |
 
 The **Steward** (Maestro) is not a spawned agent — it is the facilitator persona the conductor adopts during sessions. See `${CLAUDE_PLUGIN_ROOT}/agents/council-steward.md` for the full persona.
+
+### Consultants (user-defined)
+
+On top of the 19 built-in perspectives, the council loads **consultants**: specialists in an academic field, an industry, or one of your projects, each defined in one Markdown file. A consultant is either a **member** (scored and seated like any agent) or **on call** (no seat; summoned after Round 1 to answer domain questions with a Consultation Memo). Consultants load from `${CLAUDE_PLUGIN_ROOT}/consultants/`, `~/.claude/council/consultants/` and `$WORKSPACE/.claude/council/consultants/`. Create them with `/agentic-council:consultant add "<specialty>"`. Full spec: `${CLAUDE_PLUGIN_ROOT}/references/consultants.md`.
 
 Selection cap remains at **7 agents max** per session. The larger roster (19) gives more to choose from, not more in every session.
 
