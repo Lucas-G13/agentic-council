@@ -9,7 +9,7 @@
   "plugins": [
     {
       "name": "agentic-council",
-      "version": "1.7.0",
+      "version": "1.8.0",
       "description": "Convene 20 agentic specialists on your hardest engineering problems. Distinct perspectives, unified design, actionable plans, every decision tracked. Add your own consultants (academic, industry, or project specialists). Ships sibling councils for finance, people, and revenue under their own slash commands.",
       "author": {
         "name": "Daniel Song",

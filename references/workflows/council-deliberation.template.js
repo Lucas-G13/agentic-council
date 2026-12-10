@@ -13,7 +13,10 @@
 //   contextBlock        PROJECT_CONTEXT block text
 //   interviewTranscript interview transcript (or topic summary)
 //   pairingRules        $CHALLENGE_RULES text from the theme ("organic" or themed rules)
-//   roster              [{ name, agentType, model, color, skillContent }]
+//   roster              [{ name, agentType, model, color, skillContent?, skillPaths? }]
+//                       skillPaths (preferred): absolute SKILL.md paths the agent reads
+//                       itself, so this script stays small enough to approve
+//   interviewTranscriptPath  preferred over interviewTranscript: a file the agent reads
 //   rounds              3 (default) | 1 for position-only invocations (quick-style, guided gate)
 //   maxPairs            max tension pairs (default 4)
 //   challengeModel      model tier for Round 2 challenge agents (null → each member's own model)
@@ -50,7 +53,7 @@ const {
   roster = [], rounds = 3, maxPairs = 4,
   challengeModel = null, guidedFeedback = null, startAtRound = 1,
   surveyModel = null, scribePath = null,
-  consultants = [], maxConsultations = 2,
+  consultants = [], maxConsultations = 2, interviewTranscriptPath = null,
 } = INPUT
 
 if (!sessionDir || !idea || !Array.isArray(roster) || roster.length === 0) {
@@ -146,8 +149,9 @@ const SYNTHESIS_SCHEMA = {
           optionsConsidered: { type: 'string' },
           chosen: { type: 'string' },
           reasoning: { type: 'string' },
+          source: { type: 'string', description: 'member(s) + round file that first proposed it, or interview/user/conductor' },
         },
-        required: ['decision', 'chosen', 'reasoning'],
+        required: ['decision', 'chosen', 'reasoning', 'source'],
       },
     },
     designPath: { type: 'string' },
@@ -203,7 +207,13 @@ ${contextBlock}
 ${idea}
 
 ## Interview Transcript
-${interviewTranscript}`
+${interviewTranscriptPath ? `Read it at ${interviewTranscriptPath} before writing anything.` : interviewTranscript}`
+
+const skillBlock = (m) => {
+  const paths = Array.isArray(m.skillPaths) ? m.skillPaths : []
+  if (paths.length) return `Read these skill files first and follow their Process steps:\n${paths.map((p) => `- ${p}`).join('\n')}`
+  return m.skillContent || '(none loaded)'
+}
 
 // Live session page: non-fatal regeneration after each artifact save (F11).
 const scribeNote = scribePath
@@ -241,20 +251,23 @@ if (startAtRound <= 1) {
     agent(`${identityBlock(m)}
 
 ## Your Loaded Skills
-${m.skillContent || '(none loaded)'}
+${skillBlock(m)}
 
 ## Round 1: Position
 A shared codebase map is at ${codebaseMapPath} — read it FIRST to ground your
 position in the actual code. Explore ${workspace} directly ONLY for specifics
 your ${m.color} lens needs that the map does not already cover.
-Ground your position using the Process steps from your loaded skills; include
-skill-formatted outputs as appendices.
+Ground your position using the Process steps from your loaded skills.
 
 Write your position statement:
 - Core recommendation (1-2 sentences)
 - Key argument (1 paragraph)
 - Risks if ignored (2-3 bullets)
 - Dependencies on other agents' domains
+
+Length budget: the position itself is at most 900 words. Skill appendices are
+optional and at most 600 words in total: include only the parts of a skill's
+output that drive a decision, not the full template.
 
 Save the FULL position to ${sessionDir}/deliberation/round1/${m.name}.md and
 return the structured summary (the summary field must stand alone — the
@@ -401,11 +414,12 @@ Your Round 1 position is at ${sessionDir}/deliberation/round1/${m.name}.md — r
 Here is what happened in the Challenge round:
 ${exchangeSummary}
 ${memoBlock}
-Write your final position using your Converge format:
-- Revised recommendation
-- Concessions made and why
-- Non-negotiables
-- Implementation notes
+Write your final position as a DELTA from your Round 1 file, at most 400 words.
+Do not restate anything that is unchanged; synthesis reads your Round 1 file too.
+- Changes since Round 1 (what you now recommend differently, and why)
+- Concessions made and to whom
+- Non-negotiables (only those still at risk)
+- Implementation notes that are new
 
 Save the FULL final position to ${sessionDir}/deliberation/round3/${m.name}.md
 and return the structured summary.${scribeNote}`,
@@ -417,8 +431,9 @@ log(`Round 3 complete: ${finals.length}/${roster.length} final positions`)
 phase('Synthesis')
 const synthesis = await agent(`You are the deliberation conductor synthesizing the unified Design Document.
 
-Read ALL files under ${sessionDir}/deliberation/round3/ (and round1/round2 for
-context where positions shifted). The idea: ${idea}
+Read ALL files under ${sessionDir}/deliberation/round1/ and the deltas under
+${sessionDir}/deliberation/round3/ (Round 3 records only what changed since
+Round 1), plus round2/ where stances shifted. The idea: ${idea}
 
 Write the Design Document to ${sessionDir}/design.md with exactly these sections:
 # Design Document: <Idea>
@@ -426,7 +441,10 @@ Write the Design Document to ${sessionDir}/design.md with exactly these sections
 ## Architecture / ## User Experience / ## Risk Assessment / ## Quality Strategy
    (one section per participating perspective: ${roster.map((m) => m.name).join(', ')})
 ${memos.length ? `## Consultant Notes (read ${sessionDir}/deliberation/consultations/: per memo, who was asked what, and what changed in the design)\n` : ''}## Tension Resolutions (table: Tension | Agents | Resolution | Reasoning)
-## Decision Log (table: Decision | Options Considered | Chosen | Reasoning)
+## Decision Log (table: Decision | Options Considered | Chosen | Reasoning | Source)
+   Source = member(s) plus the round file that first proposed it, or "interview",
+   "user" or "conductor". Never claim "all members", "outvoted" or "consensus"
+   without file evidence.
 
 Return the structured payload mirroring the two tables — the conductor presents
 your payload to the user without re-reading the file.${scribeNote}`,

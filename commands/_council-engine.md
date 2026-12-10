@@ -279,7 +279,8 @@ Every user-facing decision point must be self-contained in chat, and every file-
    ```
 
    Set `phases` to only the phases the resolved mode runs (for example quick mode omits `interview` and `verification`).
-6. **Degradation.** A scribe or `open` failure is silent and never blocks the text flow. Markdown files remain the artifacts of record; `AskUserQuestion` remains the sole approval mechanism. In headless environments print the page path once so the user can open it elsewhere.
+6. **Sync state — the single state writer.** Session phase and status live in four records: the `Phase:`/`Status:` lines in `$SESSION_DIR/session.md`, `session-state.json` (`phase`, `complete`), the session's entry in `$INDEX_PATH`, and its entry in `$GLOBAL_REGISTRY_PATH`. **Every** instruction in this engine to update any one of them ("Update index", "update `session-state.json`", "update session.md phase", "update global registry") means: run **Sync state**, which writes the same phase and status to all four in one step (one short script or consecutive edits, no other work in between), creating the global-registry entry if it is missing. Use these phase names everywhere: `interview`, `assembly`, `deliberation`, `verdict`, `planning`, `execution`, `verification`, `complete`. A session whose build is finished but whose user has not run Cleanup is `verification`, never `interview` or `planning`.
+7. **Degradation.** A scribe or `open` failure is silent and never blocks the text flow. Markdown files remain the artifacts of record; `AskUserQuestion` remains the sole approval mechanism. In headless environments print the page path once so the user can open it elsewhere.
 
 ---
 
@@ -526,6 +527,7 @@ Replace the fixed "cover all perspectives" approach with adaptive, context-aware
    - Good: "Your project uses Supabase — should this feature use RLS policies or server-side auth checks?"
    - Bad: "What's your database strategy?"
 4. **Follow-up rounds adapt** based on prior answers — don't re-ask addressed topics, dig deeper into gaps
+5. **Spend questions on real trade-offs.** A question earns its place only if a reasonable user could pick either option and the choice would change the design. Gather every low-stakes item you would otherwise ask as "Should we X? (Recommended: yes)" into **one** question per interview: "I'll assume these defaults: <bulleted list>. Change any?" Each trade-off question names what is lost on each side. If deliberation later overturns an interview answer, record it in the Decision Log with Source `interview Q<n>` and say so at the design touchpoint.
 
 **Round format** — use `AskUserQuestion`:
 
@@ -756,9 +758,9 @@ Run the full R1 → pairing → R2 → R3 → synthesis loop as a background Wor
      workspace: "$WORKSPACE",
      idea: "$IDEA",
      contextBlock: "<PROJECT_CONTEXT block>",
-     interviewTranscript: "<full transcript, or topic summary for modes without interview>",
+     interviewTranscriptPath: "<absolute $SESSION_DIR>/interview-transcript.md",   // or interviewTranscript: "<topic summary>" for modes without interview
      pairingRules: "<$CHALLENGE_RULES text from the theme>",
-     roster: [{ name, agentType, model, color, skillContent }],   // from Phase 2.4/2.5
+     roster: [{ name, agentType, model, color, skillPaths: ["${CLAUDE_PLUGIN_ROOT}/skills/<dept>-<skill>/SKILL.md", ...] }],   // paths, not inlined text
      rounds: 3,
      maxPairs: 4,
      challengeModel: <Round 2 tier from the routing table, or null for balanced>,
@@ -772,7 +774,7 @@ Run the full R1 → pairing → R2 → R3 → synthesis loop as a background Wor
 
    Before invoking, update `session-state.json` (`phase: "deliberation"`, roster statuses) and rerun the scribe.
 
-   Write the result to `$SESSION_DIR/run-deliberation.js`, then invoke the **Workflow tool** with `{ scriptPath: "$SESSION_DIR/run-deliberation.js" }` — **pass no `args` parameter.** Injecting literals is deterministic; the runtime `args` global has proven unreliable for large nested payloads (roster `skillContent`, transcript).
+   Write the result to `$SESSION_DIR/run-deliberation.js`, then invoke the **Workflow tool** with `{ scriptPath: "$SESSION_DIR/run-deliberation.js" }` — **pass no `args` parameter.** Injecting literals is deterministic; the runtime `args` global has proven unreliable for large nested payloads. **Keep the script small:** pass skills as `skillPaths` and the transcript as `interviewTranscriptPath` (agents read the files themselves). Inlining them made scripts of ~7k words that were too large to approve, forcing the sequential fallback. Persona text for seated and on-call consultants stays inlined: those files live outside the plugin and are short.
 2. **If the run throws on its input guard or errors on tool parameters, treat it as workflow-unavailable and degrade** to teams (if enabled) or the sequential fallback below. **Never hand-author a substitute script** — a per-session rewrite silently drops the model routing, token `budget` ceiling, and output schemas, and its artifacts are unverifiable against the canonical logic.
 3. The run executes in the background — the session stays responsive; check progress via the workflow's progress view if the user asks.
 4. On completion the workflow returns **only** the structured synthesis payload (tension pairs, Tension Resolutions rows, Decision Log rows, overview). All round files and `design.md` are already on disk under `$SESSION_DIR`.
@@ -812,6 +814,11 @@ Follow the Position format from your agent file:
 - Key argument (1 paragraph)
 - Risks if ignored (2-3 bullets)
 - Dependencies on other agents' domains
+
+Length budget: the position itself is at most 900 words. Skill appendices are
+optional and at most 600 words in total: include only the parts of a skill's
+output that drive a decision (a table row that changes the design, a failure
+mode with its fix), not the full template.
 
 Explore the codebase first to ground your position in the actual code.
 Save your position to $SESSION_DIR/deliberation/round1/<agent-name>.md
@@ -878,11 +885,12 @@ Round 3: Converge
 Here's what happened in the Challenge round:
 <summary of all Round 2 exchanges — who shifted, who held firm>
 
-Write your final position using your Converge format:
-- Revised recommendation
-- Concessions made and why
-- Non-negotiables
-- Implementation notes
+Write your final position as a DELTA from your Round 1 file, at most 400 words.
+Do not restate anything that is unchanged; synthesis reads your Round 1 file too.
+- Changes since Round 1 (what you now recommend differently, and why)
+- Concessions made and to whom
+- Non-negotiables (only those still at risk)
+- Implementation notes that are new
 
 Save to $SESSION_DIR/deliberation/round3/<agent-name>.md
 ```
@@ -893,7 +901,7 @@ Wait for all agents to respond.
 
 **Workflow backend:** the workflow has already written `design.md` and returned the structured payload — skip the synthesis writing below and go straight to the commit and the design-approval presentation, sourcing the tables from the returned payload.
 
-**Teams / sequential backends:** read all Round 3 positions. Synthesize into a unified **Design Document**:
+**Teams / sequential backends:** read all Round 1 positions and the Round 3 deltas (Round 3 files record only what changed), plus Round 2 where stances shifted. Synthesize into a unified **Design Document**:
 
 ```markdown
 # Design Document: <Idea>
@@ -924,10 +932,12 @@ Wait for all agents to respond.
 | ... | ... | ... | ... |
 
 ## Decision Log
-| Decision | Options Considered | Chosen | Reasoning |
-|----------|-------------------|--------|-----------|
-| ... | ... | ... | ... |
+| Decision | Options Considered | Chosen | Reasoning | Source |
+|----------|-------------------|--------|-----------|--------|
+| ... | ... | ... | ... | <member(s)> — <round file that first proposed it, e.g. round2/Skeptic-responds-to-Oracle.md>, or "interview Q<n>", "user", "conductor" |
 ```
+
+**Attribution rule:** every Decision Log and Tension Resolution claim about who proposed, conceded or was outvoted must match the round files. Never write "all members", "outvoted" or "consensus" without file evidence; when a decision came from the conductor or user, say so in Source.
 
 Save to `$SESSION_DIR/design.md`.
 
@@ -1326,9 +1336,10 @@ Acceptance Contract — Verification Summary
 Progress: N/M verified | F failed | P pending-manual
 ```
 
-5. **Block completion** until all non-manual criteria are `verified`
-6. Update the GitHub issue checkboxes via `gh api` for each verified criterion
-7. Update `session-state.json` (`phase: "verification"`) and rerun the scribe
+5. **Post-build review (default).** Before completion, spawn one read-only review pass: `subagent_type: Skeptic` (plus the seated member owning the riskiest area, if different), `model:` the Round 2 tier from the routing table. Give it the diff of the whole build (`git diff <base>..HEAD`), the acceptance contract and design.md. It returns findings ranked high / medium / low, each with file:line and a failing scenario. Fix every high and medium finding with a regression test, rerun the affected criteria, and record the review in the verification summary. In past builds this pass found 9 and 7 real defects (2 high) after all criteria were green. Skip only when the user says so.
+6. **Block completion** until all non-manual criteria are `verified` and the post-build review findings are fixed or explicitly accepted by the user
+7. Update the GitHub issue checkboxes via `gh api` for each verified criterion
+8. Sync state (`verification`) and rerun the scribe
 
 ### Path B: Ralf Handoff
 
@@ -1815,6 +1826,7 @@ Interactive workflow to review and clean stale sessions.
 
 **Workflow:**
 
+0. **Reconcile first.** For every session dir under `$SESSION_DIR_ROOT`, compare the four records (see Sync state). If they disagree, or the session is missing from the index or global registry, infer the furthest phase from the artifacts (design.md → verdict, prd.md/plan.md → planning, build commits or `build-result.md` or a verification summary → verification) and present one table: `session | records say | artifacts say | proposed`. On approval, run Sync state for each. Offer `completed` for sessions whose plan was built.
 1. Scan index for sessions matching staleness criteria
 2. For each stale session, present via `AskUserQuestion`:
 
@@ -1850,9 +1862,7 @@ When the session is complete:
 1. **Evolve skills:** For each loaded skill, append an observation to its `## Evolution Notes`:
    `<!-- YYYY-MM-DD | session-slug | observation about skill effectiveness -->`
 2. **Teams backend only:** send `shutdown_request` to all remaining agents, then call `TeamDelete` to remove team resources (workflow/inline/sequential sessions have no team to clean up)
-3. Update `$SESSION_DIR/session.md` with completion status
-4. **Update index** — set `status: "completed"`, `phase` to final phase reached, update timestamp
-5. **Update global registry** — set session status to `completed`, update workspace metadata
-6. **Finalize the live page:** set `complete: true` in `session-state.json` and rerun the scribe (this drops the auto-refresh script)
+3. **As-built note** (sessions that reached Phase 5): append `## As built (<YYYY-MM-DD>)` to `$SESSION_DIR/design.md`, listing each place the build departed from the design (decision changed, stage reordered, feature deferred or dropped, test counts) with one line of why, plus anything not yet exercised for real. Source it from the verification summary, build notes, commits and the user's own notes (such as the workspace CLAUDE.md). If nothing differed, write "Built as designed."
+4. **Sync state** to `complete` / `completed` across all four records (session.md, `session-state.json` with `complete: true`, index, global registry), update workspace metadata, and rerun the scribe (this drops the auto-refresh script)
 
 Artifacts remain in the workspace under `sessions/<session-id>/`. The session history is preserved for reference and future archival.

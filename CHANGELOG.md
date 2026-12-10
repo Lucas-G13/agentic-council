@@ -4,6 +4,24 @@ All notable changes to agentic-council are documented here. Format follows [Keep
 
 ## [Unreleased]
 
+## [1.8.0] - 2026-12-09
+
+From the first Council Auditor run (5 sessions, 2 workspaces).
+
+### Changed
+- **Round 3 is delta-only** (≤400 words: changes since R1, concessions, non-negotiables at risk, new implementation notes). Synthesis reads R1 plus the R3 deltas. (P1)
+- **Round 1 length budget**: position ≤900 words, skill appendices ≤600 and only where they drive a decision. (P2)
+- **Decision Log gains a Source column** (member plus round file, or interview, user or conductor) and an attribution rule against unsupported "all members", "outvoted" and "consensus" claims; the synthesis schema requires `source`. (P3)
+- **Sync state**: one step writes phase and status to session.md, session-state.json, the index and the global registry together; `--cleanup` starts with a reconcile pass that repairs disagreeing records from the artifacts. (P4)
+- **Workflow script by reference**: roster `skillPaths` and `interviewTranscriptPath` replace inlined text, so `run-deliberation.js` stays small enough to approve. (P5)
+- **Architect floor**: always seated when the plan changes stored data or code structure. (P6)
+- **Interviews**: low-stakes defaults collapse into one "I'll assume these" question; the rest go to real trade-offs; overturned answers are logged. (P8)
+- Removed the modifier, tension and task rules for the held-back Forge, Foundry and Accountant agents from council.md. (P9)
+
+### Added
+- **As-built note** appended to design.md at Cleanup. (P7)
+- **Post-build review** (Skeptic-led, read-only, on the whole build diff) as a default verification step; high and medium findings block completion. (P10)
+
 ## [1.7.0] - 2026-12-09
 
 ### Added
